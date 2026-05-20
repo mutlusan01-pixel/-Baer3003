@@ -32,6 +32,63 @@
             white-space: nowrap;
         }
 
+        #compass {
+            position: absolute;
+            top: 55px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: #00ff00;
+            font-size: 13px;
+            background: rgba(0, 20, 0, 0.75);
+            padding: 4px 14px;
+            border-radius: 4px;
+            border: 1px solid #00ff00;
+            pointer-events: none;
+            z-index: 10;
+            letter-spacing: 2px;
+        }
+
+        #hut-menu {
+            display: none;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 20, 0, 0.95);
+            border: 2px solid #00ff00;
+            border-radius: 8px;
+            box-shadow: 0 0 30px rgba(0, 255, 0, 0.5);
+            color: #00ff00;
+            font-size: 13px;
+            padding: 20px 24px;
+            z-index: 200;
+            min-width: 260px;
+            max-width: 340px;
+            pointer-events: all;
+        }
+        #hut-menu.visible { display: block; }
+        #hut-menu-title {
+            font-size: 16px;
+            font-weight: bold;
+            margin-bottom: 14px;
+            letter-spacing: 2px;
+            border-bottom: 1px solid #00ff00;
+            padding-bottom: 8px;
+        }
+        #hut-menu-close {
+            position: absolute;
+            top: 10px;
+            right: 14px;
+            cursor: pointer;
+            font-size: 18px;
+            line-height: 1;
+            background: none;
+            border: none;
+            color: #00ff00;
+            font-family: 'Courier New', monospace;
+        }
+        #hut-menu-body { line-height: 2.0; opacity: 0.85; }
+
         #menu-container {
             position: absolute;
             top: 15px;
@@ -48,11 +105,7 @@
             transition: max-height 0.3s ease-out;
             max-height: 45px;
         }
-
-        #menu-container.open {
-            max-height: 600px;
-        }
-
+        #menu-container.open { max-height: 600px; }
         #menu-header {
             background: rgba(0, 40, 0, 0.9);
             padding: 12px;
@@ -63,7 +116,6 @@
             align-items: center;
             border-bottom: 1px solid #00ff00;
         }
-
         #menu-content {
             padding: 12px;
             display: flex;
@@ -72,24 +124,9 @@
             max-height: 480px;
             overflow-y: auto;
         }
-
-        .slider-group {
-            display: flex;
-            flex-direction: column;
-            gap: 3px;
-        }
-
-        .slider-group label {
-            display: flex;
-            justify-content: space-between;
-        }
-
-        .slider-group input[type="range"] {
-            width: 100%;
-            background: #002200;
-            accent-color: #00ff00;
-            cursor: pointer;
-        }
+        .slider-group { display: flex; flex-direction: column; gap: 3px; }
+        .slider-group label { display: flex; justify-content: space-between; }
+        .slider-group input[type="range"] { width: 100%; background: #002200; accent-color: #00ff00; cursor: pointer; }
 
         .control-panel {
             position: absolute;
@@ -136,6 +173,18 @@
 
     <div id="hud">
         V: BÄRTAUB | HIZ: <span id="speed-val">0</span> | YÜKSEKLİK: <span id="alt-val">0</span>
+    </div>
+
+    <div id="compass">N</div>
+
+    <div id="hut-menu">
+        <button id="hut-menu-close" onclick="closeHutMenu()">&#x2715;</button>
+        <div id="hut-menu-title">HUT #???</div>
+        <div id="hut-menu-body">
+            <div>&#9654; SHOP &mdash; coming soon</div>
+            <div>&#9654; SOUND BANKS &mdash; coming soon</div>
+            <div>&#9654; LABELS &mdash; coming soon</div>
+        </div>
     </div>
 
     <div id="menu-container">
@@ -222,9 +271,10 @@
         bindSlider('s8', 'spawnDist'); bindSlider('s9', 'towerScale'); bindSlider('s10', 'opacity');
 
         const scene = new THREE.Scene();
-        scene.fog = new THREE.Fog(0x000000, 50, params.fogFar); 
-        
-        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        scene.fog = new THREE.Fog(0x000000, 50, params.fogFar);
+
+        // Far plane extended to 6000 so silhouette at 2500 units is not clipped
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 6000);
         const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
         renderer.setSize(window.innerWidth, window.innerHeight);
         document.body.appendChild(renderer.domElement);
@@ -258,6 +308,14 @@
         const waveMesh = new THREE.Mesh(waveGeometry, gridMaterial);
         scene.add(waveMesh);
 
+        // North road lines — two parallel lines along -Z axis, fog:false so visible through mist
+        const roadMat = new THREE.LineBasicMaterial({ color: 0x00aa00, fog: false, transparent: true, opacity: 0.55 });
+        function makeRoadLine(xOffset) {
+            const pts = [new THREE.Vector3(xOffset, 0.5, 500), new THREE.Vector3(xOffset, 0.5, -5000)];
+            return new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), roadMat);
+        }
+        scene.add(makeRoadLine(-30), makeRoadLine(30));
+
         function createBerlinSkyline() {
             const skyline = new THREE.Group();
             const mat = new THREE.MeshPhongMaterial({ color: 0x00ff00, emissive: 0x003300, specular: 0x00ff00, shininess: 50 });
@@ -266,50 +324,85 @@
             const shaft = new THREE.Mesh(new THREE.CylinderGeometry(2, 5, 80, 8), mat);
             shaft.position.y = 35;
             skyline.add(sphere, shaft);
-            for(let i=0; i<15; i++) {
+            for (let i = 0; i < 15; i++) {
                 const h = 40 + Math.random() * 80;
                 const b = new THREE.Mesh(new THREE.BoxGeometry(20, h, 20), mat);
-                b.position.set((Math.random()-0.5)*400, h/2, (Math.random()-0.5)*200);
+                b.position.set((Math.random() - 0.5) * 400, h / 2, (Math.random() - 0.5) * 200);
                 skyline.add(b);
             }
             return skyline;
         }
 
+        // Silhouette version of the Berlin skyline: fog:false + very low opacity
+        // Bypasses scene fog so it's visible at 2500 units distance
+        function createBerlinSilhouette() {
+            const sil = new THREE.Group();
+            function silMat() {
+                return new THREE.MeshBasicMaterial({ color: 0x003322, transparent: true, opacity: 0.18, fog: false, depthWrite: false });
+            }
+            const sphere = new THREE.Mesh(new THREE.SphereGeometry(15, 8, 8), silMat());
+            sphere.position.y = 80;
+            const shaft = new THREE.Mesh(new THREE.CylinderGeometry(2, 5, 80, 6), silMat());
+            shaft.position.y = 35;
+            sil.add(sphere, shaft);
+            for (let i = 0; i < 15; i++) {
+                const h = 40 + Math.random() * 80;
+                const b = new THREE.Mesh(new THREE.BoxGeometry(20, h, 20), silMat());
+                b.position.set((Math.random() - 0.5) * 400, h / 2, (Math.random() - 0.5) * 200);
+                sil.add(b);
+            }
+            sil.userData.isSilhouette = true;
+            return sil;
+        }
+
         const huts = [];
+        const hutMeshes = [];  // { mesh, group } — flat list for raycasting
+        let hutCounter = 0;
         let distanceTraveled = 0;
         let lastPosition = new THREE.Vector3().copy(spaceShuttle.position);
         let lastBerlinPos = 0;
-        
+
+        // Spawn initial silhouette 2500 units north
+        let berlinSilhouette = createBerlinSilhouette();
+        berlinSilhouette.position.set(0, 0, -2500);
+        scene.add(berlinSilhouette);
+
         function generateHut() {
             const hutGroup = new THREE.Group();
             const hutMat = new THREE.MeshBasicMaterial({ color: 0x00ff00, wireframe: true, transparent: true, opacity: 0 });
             const isTower = Math.random() < 0.35;
-            let hutWidth = isTower ? 14 : 10;
-            let hutHeight = (isTower ? 45 : 10) * params.towerScale;
-            let hutDepth = isTower ? 14 : 10;
+            const hutWidth  = isTower ? 14 : 10;
+            const hutHeight = (isTower ? 45 : 10) * params.towerScale;
+            const hutDepth  = isTower ? 14 : 10;
             const base = new THREE.Mesh(new THREE.BoxGeometry(hutWidth, hutHeight, hutDepth), hutMat);
             base.position.y = hutHeight / 2;
             hutGroup.add(base);
-            let roofHeight = isTower ? 18 : 7;
+            const roofHeight = isTower ? 18 : 7;
             const roof = new THREE.Mesh(new THREE.ConeGeometry(isTower ? 9.5 : 9, roofHeight, 4), hutMat);
             roof.rotateY(Math.PI / 4);
-            roof.position.y = hutHeight + (roofHeight / 2);
+            roof.position.y = hutHeight + roofHeight / 2;
             hutGroup.add(roof);
 
             const forwardVector = new THREE.Vector3(0, 0, -1).applyEuler(spaceShuttle.rotation);
-            const rightVector = new THREE.Vector3(1, 0, 0).applyEuler(spaceShuttle.rotation);
-            
+            const rightVector   = new THREE.Vector3(1, 0, 0).applyEuler(spaceShuttle.rotation);
             hutGroup.position.copy(spaceShuttle.position);
-            hutGroup.position.add(forwardVector.multiplyScalar(params.fogFar + 100)); 
+            hutGroup.position.add(forwardVector.multiplyScalar(params.fogFar + 100));
             hutGroup.position.add(rightVector.multiplyScalar((Math.random() > 0.5 ? 1 : -1) * (150 + Math.random() * 200)));
-            hutGroup.position.y = 0; 
-            hutGroup.userData = { material: hutMat };
+            hutGroup.position.y = 0;
+
+            const hutId = ++hutCounter;
+            hutGroup.userData = { material: hutMat, id: hutId, type: isTower ? 'tower' : 'hut' };
+
+            // Register meshes for raycasting
+            hutMeshes.push({ mesh: base, group: hutGroup });
+            hutMeshes.push({ mesh: roof, group: hutGroup });
+
             scene.add(hutGroup);
             huts.push(hutGroup);
         }
 
         function getWaveHeightAt(x, z) {
-            const scale = 0.005; 
+            const scale = 0.005;
             const normX = x * scale * params.kx;
             const normZ = z * scale * params.ky;
             const timeFactor = clock.getElapsedTime() * params.freq;
@@ -320,26 +413,73 @@
         function setupButton(id, controlKey) {
             const btn = document.getElementById(id);
             const startEvent = (e) => { e.preventDefault(); controls[controlKey] = true; };
-            const endEvent = (e) => { e.preventDefault(); controls[controlKey] = false; };
-            btn.addEventListener('touchstart', startEvent, {passive: false});
-            btn.addEventListener('touchend', endEvent, {passive: false});
-            btn.addEventListener('mousedown', startEvent); btn.addEventListener('mouseup', endEvent); btn.addEventListener('mouseleave', endEvent);
+            const endEvent   = (e) => { e.preventDefault(); controls[controlKey] = false; };
+            btn.addEventListener('touchstart', startEvent, { passive: false });
+            btn.addEventListener('touchend',   endEvent,   { passive: false });
+            btn.addEventListener('mousedown',  startEvent);
+            btn.addEventListener('mouseup',    endEvent);
+            btn.addEventListener('mouseleave', endEvent);
         }
         setupButton('btn-accel', 'accel'); setupButton('btn-decel', 'decel');
-        setupButton('btn-up', 'up'); setupButton('btn-down', 'down');
-        setupButton('btn-left', 'left'); setupButton('btn-right', 'right');
+        setupButton('btn-up',    'up');    setupButton('btn-down',  'down');
+        setupButton('btn-left',  'left');  setupButton('btn-right', 'right');
 
-        let speed = 0.5;
-        let minSpeed = 0.1;
-        let targetRoll = 0;
+        let speed    = 0.5;
+        const minSpeed = 0.1;
+        let targetRoll  = 0;
         let targetPitch = 0;
         const clock = new THREE.Clock();
+
+        // Raycasting setup
+        const raycaster = new THREE.Raycaster();
+        const mouse     = new THREE.Vector2();
+        let hutMenuOpen = false;
+
+        function closeHutMenu() {
+            document.getElementById('hut-menu').classList.remove('visible');
+            hutMenuOpen = false;
+        }
+
+        function openHutMenu(hutGroup) {
+            const d = hutGroup.userData;
+            document.getElementById('hut-menu-title').innerText =
+                (d.type === 'tower' ? 'TOWER' : 'HUT') + ' #' + d.id;
+            document.getElementById('hut-menu').classList.add('visible');
+            hutMenuOpen = true;
+        }
+
+        function onCanvasClick(event) {
+            if (hutMenuOpen) return;
+            if (event.target !== renderer.domElement) return;
+            mouse.x =  (event.clientX / window.innerWidth)  * 2 - 1;
+            mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+            raycaster.setFromCamera(mouse, camera);
+            const meshOnly   = hutMeshes.map(e => e.mesh);
+            const intersects = raycaster.intersectObjects(meshOnly, false);
+            if (intersects.length > 0) {
+                const entry = hutMeshes.find(e => e.mesh === intersects[0].object);
+                if (entry) openHutMenu(entry.group);
+            }
+        }
+
+        function onCanvasTouch(event) {
+            event.preventDefault();
+            if (hutMenuOpen) return;
+            if (event.target !== renderer.domElement) return;
+            const t = event.changedTouches[0];
+            onCanvasClick({ clientX: t.clientX, clientY: t.clientY, target: renderer.domElement });
+        }
+
+        renderer.domElement.addEventListener('click',    onCanvasClick,  false);
+        renderer.domElement.addEventListener('touchend', onCanvasTouch,  { passive: false });
 
         window.addEventListener('resize', () => {
             renderer.setSize(window.innerWidth, window.innerHeight);
             camera.aspect = window.innerWidth / window.innerHeight;
             camera.updateProjectionMatrix();
         });
+
+        const compassDirs = ['N', 'NW', 'W', 'SW', 'S', 'SE', 'E', 'NE'];
 
         function animate() {
             requestAnimationFrame(animate);
@@ -348,26 +488,49 @@
             if (controls.decel) speed = Math.max(minSpeed, speed - 0.08);
             if (speed > params.maxSpd) speed = params.maxSpd;
 
-            targetRoll = 0; targetPitch = 0;
-            if (controls.left) targetRoll = (Math.PI / 4) * params.handling;
-            if (controls.right) targetRoll = (-Math.PI / 4) * params.handling;
-            if (controls.up) targetPitch = -Math.PI / 6;
-            if (controls.down) targetPitch = Math.PI / 6;
+            targetRoll  = 0;
+            targetPitch = 0;
+            if (controls.left)  targetRoll  = (Math.PI / 4) * params.handling;
+            if (controls.right) targetRoll  = (-Math.PI / 4) * params.handling;
+            if (controls.up)    targetPitch = -Math.PI / 6;
+            if (controls.down)  targetPitch =  Math.PI / 6;
 
-            spaceShuttle.rotation.z += (targetRoll - spaceShuttle.rotation.z) * 0.05;
+            spaceShuttle.rotation.z += (targetRoll  - spaceShuttle.rotation.z) * 0.05;
             spaceShuttle.rotation.x += (targetPitch - spaceShuttle.rotation.x) * 0.05;
             spaceShuttle.rotation.y += spaceShuttle.rotation.z * 0.02;
 
             const direction = new THREE.Vector3(0, 0, -1).applyEuler(spaceShuttle.rotation);
             spaceShuttle.position.add(direction.multiplyScalar(speed));
 
+            // Periodic solid skyline spawning
             if (Math.abs(spaceShuttle.position.z - lastBerlinPos) > 4000) {
-                const berlin = createBerlinSkyline();
+                const berlin  = createBerlinSkyline();
                 const forward = new THREE.Vector3(0, 0, -1).applyEuler(spaceShuttle.rotation);
-                const pos = spaceShuttle.position.clone().add(forward.multiplyScalar(2000));
+                const pos     = spaceShuttle.position.clone().add(forward.multiplyScalar(2000));
                 berlin.position.set(pos.x, 0, pos.z);
                 scene.add(berlin);
                 lastBerlinPos = spaceShuttle.position.z;
+            }
+
+            // Silhouette: stays ahead on the horizon, fades in as player approaches
+            if (berlinSilhouette) {
+                const distToSil = spaceShuttle.position.distanceTo(berlinSilhouette.position);
+                // Opacity ramp: 0.18 at full distance, 1.0 as it nears
+                let silOpacity = 0.18;
+                if (distToSil < 1200) {
+                    silOpacity = 0.18 + 0.82 * (1.0 - distToSil / 1200);
+                }
+                berlinSilhouette.traverse(child => {
+                    if (child.isMesh && child.material) child.material.opacity = silOpacity;
+                });
+                // When close enough: swap to solid skyline, push silhouette ahead again
+                if (distToSil < params.fogFar * 1.1) {
+                    const solid = createBerlinSkyline();
+                    solid.position.copy(berlinSilhouette.position);
+                    solid.position.y = 0;
+                    scene.add(solid);
+                    berlinSilhouette.position.set(0, 0, spaceShuttle.position.z - 2500);
+                }
             }
 
             const snapX = Math.floor(spaceShuttle.position.x / segmentSize) * segmentSize;
@@ -379,8 +542,7 @@
             for (let i = 0; i < posAttr.count; i++) {
                 const worldX = posAttr.getX(i) + waveMesh.position.x;
                 const worldZ = posAttr.getZ(i) + waveMesh.position.z;
-                const currentY = getWaveHeightAt(worldX, worldZ);
-                posAttr.setY(i, currentY);
+                posAttr.setY(i, getWaveHeightAt(worldX, worldZ));
             }
             waveGeometry.computeVertexNormals();
             posAttr.needsUpdate = true;
@@ -401,16 +563,19 @@
             }
 
             for (let i = huts.length - 1; i >= 0; i--) {
-                const hut = huts[i];
+                const hut      = huts[i];
                 const distance = hut.position.distanceTo(spaceShuttle.position);
-
                 if (distance > params.fogFar + 300) {
                     scene.remove(hut);
                     hut.children.forEach(child => child.geometry.dispose());
                     huts.splice(i, 1);
+                    // Prune raycasting registry
+                    for (let j = hutMeshes.length - 1; j >= 0; j--) {
+                        if (hutMeshes[j].group === hut) hutMeshes.splice(j, 1);
+                    }
                 } else {
                     const fadeStart = params.fogFar + 100;
-                    const fadeEnd = params.fogFar * 0.3;
+                    const fadeEnd   = params.fogFar * 0.3;
                     let targetOpacity = 1 - ((distance - fadeEnd) / (fadeStart - fadeEnd));
                     targetOpacity = Math.max(0, Math.min(1, targetOpacity));
                     if (hut.userData && hut.userData.material) hut.userData.material.opacity = targetOpacity;
@@ -418,7 +583,13 @@
             }
 
             document.getElementById('speed-val').innerText = (speed * 50).toFixed(0);
-            document.getElementById('alt-val').innerText = spaceShuttle.position.y.toFixed(0);
+            document.getElementById('alt-val').innerText   = spaceShuttle.position.y.toFixed(0);
+
+            // Compass heading: rotation.y=0 → facing -Z → North
+            let heading = spaceShuttle.rotation.y % (Math.PI * 2);
+            if (heading < 0) heading += Math.PI * 2;
+            const compassIdx = Math.round(((heading + Math.PI) % (Math.PI * 2)) / (Math.PI / 4)) % 8;
+            document.getElementById('compass').innerText = compassDirs[compassIdx];
 
             const relativeCameraOffset = new THREE.Vector3(0, 6, 16);
             const cameraOffset = relativeCameraOffset.applyMatrix4(spaceShuttle.matrixWorld);
